@@ -9,6 +9,8 @@ compatibility: Requires Python with uv or pip, the lightning CLI from the lightn
 
 A Job runs a command on a dedicated cloud machine and terminates when done. Two flavors: **image jobs** (run inside any Docker image) and **studio jobs** (run inside a snapshot of an existing Studio's environment). Multi-machine distributed jobs are the same `Job` with `num_machines=N`. The older `MMT` class and `mmt` CLI group are deprecated: each `mmt` subcommand just points you to `lightning job <cmd>`.
 
+Docs: [Batch jobs](https://lightning.ai/docs/platform/inference/batch-jobs.md) · [Jobs CLI](https://lightning.ai/docs/platform/developers/cli/batch.md) · [Multi-machine jobs](https://lightning.ai/docs/platform/developers/cli/multi-machine.md). For anything this skill doesn't cover, read [llms.txt](https://lightning.ai/llms.txt), which lists every Lightning AI docs page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+
 ## Setup & auth
 
 ```bash

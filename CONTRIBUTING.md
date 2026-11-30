@@ -103,6 +103,24 @@ installable on its own, so the text can't live in a shared file.
   the fallback case (`uv run --with lightning-sdk`) and declaring it as a project
   dependency (ask first).
 
+### The docs paragraph
+
+End every skill's introduction, just before its first `##` section, with a docs paragraph.
+It tells the agent where to look for anything the skill doesn't cover, and the links keep
+serving current docs even when an installed skill is months old.
+
+1. Link the skill's main docs pages as Markdown: add `.md` to the `lightning.ai/docs` URL.
+   Link only pages that cover what the skill does, and leave this part out if none do.
+2. Then copy the fallback line verbatim:
+
+```markdown
+Docs: [Sandbox](https://lightning.ai/docs/platform/build/sandbox.md). For anything this skill
+doesn't cover, read [llms.txt](https://lightning.ai/llms.txt), which lists every Lightning AI
+docs page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+```
+
+`scripts/check_consistency.py` fails a skill that doesn't link `https://lightning.ai/llms.txt`.
+
 ## Test a skill before committing it (required)
 
 Skills are only useful if their commands run. Verify against a control plane —

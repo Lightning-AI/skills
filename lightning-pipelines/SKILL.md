@@ -19,6 +19,12 @@ schedules. A schedule starts a copy of its target version.
 | Explain a failure | Exact run and step logs | Project, run and job IDs match the requested execution |
 | Stop current work | Run PUT | Terminal state; schedules remain active unless removed separately |
 
+Docs: [Pipelines](https://lightning.ai/docs/platform/inference/pipelines.md) ·
+[Scheduling](https://lightning.ai/docs/platform/inference/pipelines/scheduling.md).
+For anything this skill doesn't cover, read
+[llms.txt](https://lightning.ai/llms.txt), which lists every Lightning AI docs
+page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+
 ## Setup & auth
 
 ```bash

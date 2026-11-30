@@ -9,6 +9,8 @@ compatibility: Requires Python with uv or pip, the lightning CLI from the lightn
 
 The LLM gateway gives one API + one bill for models from multiple providers. Model names are `provider/model` (see [Finding model names](#finding-model-names)). **Import `LLM` from `lightning_sdk.llm`; it is not exported at package top level.**
 
+Docs: [Model APIs](https://lightning.ai/docs/platform/inference/model-apis.md). For anything this skill doesn't cover, read [llms.txt](https://lightning.ai/llms.txt), which lists every Lightning AI docs page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+
 ## Setup & auth
 
 ```bash
