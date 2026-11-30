@@ -15,6 +15,10 @@ never expires (no ~1h cap).
 **The whole flow is CLI-only.** `lightning cp` / `ls` / `rm` handle the files,
 and `lightning api` makes the publish and unpublish calls. No Python or `curl`.
 
+For anything this skill doesn't cover, read
+[llms.txt](https://lightning.ai/llms.txt), which lists every Lightning AI docs
+page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+
 ## Setup & auth
 
 ```bash

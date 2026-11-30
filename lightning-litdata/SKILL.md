@@ -11,6 +11,12 @@ Turn source data into verified training batches or diagnose data-loading I/O.
 Local processing needs no Lightning account. Private storage needs its own
 credentials; Lightning multi-node processing also needs an authorized teamspace.
 
+Docs: [LitData quick start](https://lightning.ai/docs/litdata/quick-start.md) ·
+[LitData on Lightning](https://lightning.ai/docs/platform/data/use-litdata.md).
+For anything this skill doesn't cover, read
+[llms.txt](https://lightning.ai/llms.txt), which lists every Lightning AI docs
+page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+
 ## Setup & version checks
 
 Use the project's environment and retain its PyTorch/CUDA pins. For an isolated check:

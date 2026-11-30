@@ -1,4 +1,7 @@
-"""Fail if the skill folders, .claude-plugin/plugin.json and the README skill table disagree."""
+"""Fail if the skill folders, .claude-plugin/plugin.json and the README skill table disagree.
+
+Also fail if a skill is missing a required frontmatter field or its llms.txt docs fallback.
+"""
 
 import json
 import re
@@ -20,11 +23,15 @@ for label, names in (("plugin.json skills", in_plugin), ("README skill table", i
     if extra := sorted(names - on_disk):
         errors.append(f"{label} lists skills with no folder: {', '.join(extra)}")
 
+LLMS_TXT = "https://lightning.ai/llms.txt"
+
 for name in sorted(on_disk):
-    head = (ROOT / name / "SKILL.md").read_text(encoding="utf-8").split("\n---\n", 1)[0]
+    head, _, body = (ROOT / name / "SKILL.md").read_text(encoding="utf-8").partition("\n---\n")
     for field in ("license", "compatibility"):
         if not re.search(rf"^{field}:", head, re.MULTILINE):
             errors.append(f"{name}/SKILL.md frontmatter has no `{field}`")
+    if LLMS_TXT not in body:
+        errors.append(f"{name}/SKILL.md has no docs fallback linking {LLMS_TXT} (see CONTRIBUTING.md)")
 
 if errors:
     print("\n".join(errors))

@@ -9,6 +9,8 @@ compatibility: Requires Python with uv or pip, the lightning CLI from the lightn
 
 A Studio is a persistent cloud development machine on [lightning.ai](https://lightning.ai). Its filesystem persists across sessions; compute (CPU/GPU) attaches on start and detaches on stop. Everything below uses the `lightning` CLI and `lightning_sdk` Python package.
 
+Docs: [Studios](https://lightning.ai/docs/platform/build/ai-studio.md) · [Studio CLI](https://lightning.ai/docs/platform/developers/cli/studio.md). For anything this skill doesn't cover, read [llms.txt](https://lightning.ai/llms.txt), which lists every Lightning AI docs page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+
 ## Setup & auth
 
 ```bash

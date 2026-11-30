@@ -15,6 +15,9 @@ all change, and this file deliberately carries no price snapshot.
 Docs: [billing FAQ](https://lightning.ai/docs/platform/overview/faq/billing.md) ·
 [manage costs](https://lightning.ai/docs/platform/team-management/organizations/manage-costs.md).
 
+For anything this skill doesn't cover, read [llms.txt](https://lightning.ai/llms.txt), which lists
+every Lightning AI docs page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+
 ## Setup & auth
 
 **The accelerator catalog needs no auth**, so plain `curl` works before login:

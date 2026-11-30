@@ -9,6 +9,8 @@ compatibility: Requires Python with uv or pip, the lightning CLI from the lightn
 
 A Sandbox is a fast-booting isolated VM for code execution. It is ephemeral by default: stop deletes it, and only `persistent=True` enables stop/resume via auto-snapshots. Import from the subpackage with `from lightning_sdk.sandbox import Sandbox`. The top-level `lightning_sdk.sandbox.py` `_Sandbox` class is legacy; ignore it.
 
+Docs: [Sandbox](https://lightning.ai/docs/platform/build/sandbox.md) · [Sandbox CLI](https://lightning.ai/docs/platform/developers/cli/sandbox.md). For anything this skill doesn't cover, read [llms.txt](https://lightning.ai/llms.txt), which lists every Lightning AI docs page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+
 ## Setup & auth (sandbox-specific)
 
 ```bash

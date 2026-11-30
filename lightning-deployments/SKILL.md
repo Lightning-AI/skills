@@ -9,6 +9,8 @@ compatibility: Requires Python with uv or pip, the lightning CLI from the lightn
 
 A Deployment runs a container (or an auto-built vLLM server for a HuggingFace model) behind an HTTPS endpoint with autoscaling. Sources are mutually exclusive: `--image` (Docker), `--model` (HuggingFace id, GPU required), or `--studio` (deploy a Studio's environment).
 
+Docs: [Lightning Inference](https://lightning.ai/docs/platform/inference/lightning-inference.md) · [Deploy a container](https://lightning.ai/docs/platform/inference/deploy-containers.md). For anything this skill doesn't cover, read [llms.txt](https://lightning.ai/llms.txt), which lists every Lightning AI docs page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+
 ## Setup & auth
 
 ```bash

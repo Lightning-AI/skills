@@ -19,6 +19,9 @@ There is no `lightning billing` command: everything goes through `lightning api`
 `BillingService` endpoints. [references/endpoints.md](references/endpoints.md) lists all 30 of
 them with every parameter and response field; this file covers the ones you'll use.
 
+For anything this skill doesn't cover, read [llms.txt](https://lightning.ai/llms.txt), which lists
+every Lightning AI docs page. Add `.md` to any `lightning.ai/docs` URL to get the page as Markdown.
+
 ## Setup & auth
 
 ```bash

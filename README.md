@@ -25,7 +25,7 @@ Platform skills use the [`lightning-sdk`](https://pypi.org/project/lightning-sdk
 
 ### Claude Code plugin
 
-This repo is also a [plugin marketplace](https://code.claude.com/docs/en/plugin-marketplaces), so Claude Code can install all nine skills as one plugin and keep them updated. The plugin also adds live job progress bars above the prompt. From a shell (no Claude session needed, so it works in scripts and headless setups):
+This repo is also a [plugin marketplace](https://code.claude.com/docs/en/plugin-marketplaces), so Claude Code can install all ten skills as one plugin and update them in one step (see [Keep skills up to date](#keep-skills-up-to-date)). The plugin also adds live job progress bars above the prompt. From a shell (no Claude session needed, so it works in scripts and headless setups):
 
 ```bash
 claude plugin marketplace add Lightning-AI/skills
@@ -74,6 +74,16 @@ mkdir -p .claude/skills && cp -r $SKILLS .claude/skills/
 # Claude Code (user-level)
 cp -r $SKILLS ~/.claude/skills/
 ```
+
+### Keep skills up to date
+
+Skills change as the platform does, so update them now and then. None of the install methods update on their own by default:
+
+- **Claude Code plugin:** run `claude plugin update lightning@lightning-ai`, or turn on automatic updates once: run `/plugin`, open **Marketplaces**, select `lightning-ai`, and enable auto-update. Claude Code turns auto-update off for marketplaces outside Anthropic's own.
+- **skills.sh:** run `npx skills update`. `npx skills check` shows whether an update is available.
+- **Manual copy:** copy the folders again.
+
+The skills link to the [Lightning AI docs](https://lightning.ai/docs) and [llms.txt](https://lightning.ai/llms.txt) for anything they don't cover, and those links always serve the current docs.
 
 ## Prerequisites
 
