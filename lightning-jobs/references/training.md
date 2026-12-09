@@ -12,7 +12,7 @@ Fetch the exact recipe revision into a new local directory. This also works when
 
 ```bash
 git init -q lightning-training
-git -C lightning-training fetch -q --depth=1 https://github.com/Lightning-AI/skills.git 52a825b9ee16f43a2fce017e644dc4b06f6c8d75
+git -C lightning-training fetch -q --depth=1 https://github.com/Lightning-AI/skills.git 850542ff5541ad2f9bd758432ac5c6d794dd6053
 git -C lightning-training checkout -q --detach FETCH_HEAD
 cd lightning-training/examples/training
 ```
@@ -41,6 +41,6 @@ A successful invocation returns zero and prints the local artifact directory. Ch
 
 To resume a separate single-machine pretraining job, add `--corpus-job "$PREVIOUS_NAME" --resume-epoch 1` to a new invocation. Use the same machine topology. The previous job must have completed that epoch and its artifacts must remain in the same teamspace. The runner reads the original token IDs, tokenizer, and checkpoint from the teamspace job drive. `--epochs` is the number of additional epochs to run.
 
-For a fresh distributed epoch on two machines, pass `--nodes 2 --corpus-job "$PREVIOUS_NAME"` and an authorized GPU machine per node. The previous single-machine job supplies identical preprocessed data to every node. The launcher uses the job-provided world size, node rank, and rendezvous address. Rank zero supplies the downloadable export.
+For a fresh distributed epoch on two machines, pass `--nodes 2 --corpus-job "$PREVIOUS_NAME"` and an authorized machine per node. A CPU run uses one Gloo worker per machine. A GPU run uses all visible GPUs. The previous single-machine job supplies identical preprocessed data to every node. The launcher uses the job-provided world size, node rank, and rendezvous address. Rank zero supplies the downloadable export.
 
 For per-machine rates, use the Lightning cost estimation skill. For model registry and serving after evaluation, follow the Lightning deployments skill with the model and tokenizer exported by the selected run.
