@@ -339,6 +339,8 @@ fail before your script starts, so keep it to `&&`-chained commands.
 
 ## Example workflows
 
+To pretrain GPT-2, run SFT, DPO, or GRPO, or validate Fabric, Trainer, TorchMetrics, and NCCL, use the [training recipes](references/training.md). The runner submits local scripts, waits with a timeout, and downloads the model and evaluation artifacts without opening a Studio terminal.
+
 Prompts this skill handles: *"run this script on an A100 as a batch job"*, *"launch my docker image on lightning"*, *"why did my job fail — show me the logs"*, *"SSH into my running job"*, *"SSH into rank 1 of my multi-machine job"*, *"run a 2-node distributed training"*, *"how far along is my training run?"*, *"show me a progress bar for this job"*.
 
 **Run a local script on a GPU and bring its output files back** (a studio job, since image jobs
