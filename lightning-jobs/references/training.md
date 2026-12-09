@@ -4,7 +4,16 @@ Use this workflow for the Lightning pretraining and post-training guides. The ru
 
 ## Inputs
 
-Resolve the owner/teamspace and existing source Studio with the Jobs and Studios skills. Use the machine type and time limit authorized for the task. A scoped credential, configured teamspace, and machine choice let an agent run this without a browser, a file picker, or SSH. If there is no source Studio, the Studios skill covers creating one and taking its first snapshot. The job runs on its own machine.
+Resolve the owner/teamspace and existing source Studio with the Jobs and Studios skills. Use the machine type and time limit authorized for the task. A scoped credential, configured teamspace, and machine choice let an agent run this without a browser, a file picker, or SSH. If there is no source Studio, the agent can create one using the [Studios skill](https://github.com/Lightning-AI/skills/tree/main/lightning-studios). For an authorized teamspace, this bootstraps a fresh CPU environment without touching any of its existing Studios:
+
+```bash
+STUDIO="training-$(python -c 'import uuid; print(uuid.uuid4().hex[:12])')"
+lightning studio create --name "$STUDIO" --teamspace "$TEAMSPACE" &&
+  lightning studio start --name "$STUDIO" --teamspace "$TEAMSPACE" --machine CPU &&
+  lightning studio stop --name "$STUDIO" --teamspace "$TEAMSPACE"
+```
+
+Reuse that stopped source for subsequent jobs. Each job runs on its own machine.
 
 ## Run from a fresh workspace
 
