@@ -7,6 +7,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { RunCard, Watcher } from '../../types'
+import { checkLightningCommand } from '../safety/guard'
 import { createDelivery } from './delivery'
 import { BAR_H, BAR_W, barAlt, barSvg, jobUrl, MAX_CARDS, moreLabel, toCards, visibleCards, type JobRef } from './desktop'
 import { FINAL_VISIBLE_FOR, isFinal, isStale, renderAll, type RunState } from './render'
@@ -452,6 +453,8 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const blocked = checkLightningCommand(e.command ?? '')
+    if (blocked) return { deny: blocked }
     const out = await next(e)
     if ('deny' in out && out.deny) return out
     const nudges = await nudgesFor($, e.command, out.text ?? '')

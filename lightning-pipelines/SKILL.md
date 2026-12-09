@@ -7,6 +7,11 @@ compatibility: Requires Python with uv or pip, lightning-sdk, network access to 
 
 # Lightning AI Pipelines
 
+> **Availability (Dec 2026):** Pipelines and Schedules are currently disabled on public production
+> under the API lockdown (Tier D). Use this skill against dev/custom control planes or teamspaces
+> where the pipelines capability is enabled; for public production workflows, chain single-node
+> `lightning-jobs` runs from a driver script.
+
 `Pipeline.run()` submits a new version **and starts it immediately**, even with
 schedules. A schedule starts a copy of its target version.
 
@@ -127,11 +132,11 @@ pipeline = Pipeline(name=folder, teamspace=ts, cloud=cloud,
                     shared_filesystem=False, dependency_mode="explicit")
 pipeline.run(steps=[
     JobStep(name="prepare", image="python:3.11-slim", machine=Machine.CPU,
-            command="python -c " + shlex.quote(prepare), wait_for=[],
-            max_runtime=300, max_run_attempts=1),
+            command="timeout 300 python -c " + shlex.quote(prepare), wait_for=[],
+            max_run_attempts=1),
     JobStep(name="consume", image="python:3.11-slim", machine=Machine.CPU,
-            command="python -c " + shlex.quote(consume), wait_for=["prepare"],
-            max_runtime=300, max_run_attempts=1),
+            command="timeout 300 python -c " + shlex.quote(consume), wait_for=["prepare"],
+            max_run_attempts=1),
 ])
 run_id = pipeline._pipeline.id
 print("run:", run_id, "storage:", folder)

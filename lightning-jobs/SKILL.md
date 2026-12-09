@@ -7,7 +7,7 @@ compatibility: Requires Python with uv or pip, the lightning CLI from the lightn
 
 # Lightning AI Jobs
 
-A Job runs a command on a dedicated cloud machine and terminates when done. Two flavors: **image jobs** (run inside any Docker image) and **studio jobs** (run inside a snapshot of an existing Studio's environment). Multi-machine distributed jobs are the same `Job` with `num_machines=N`. The older `MMT` class and `mmt` CLI group are deprecated: each `mmt` subcommand just points you to `lightning job <cmd>`.
+A Job runs a command on a dedicated cloud machine and terminates when done. Two flavors: **image jobs** (run inside any Docker image) and **studio jobs** (run inside a snapshot of an existing Studio's environment). Multi-machine distributed jobs are the same `Job` with `num_machines=N` (Tier B Early Access on public prod). The older `MMT` class and `mmt` CLI group are deprecated.
 
 ## Setup & auth
 
@@ -17,512 +17,152 @@ export DEBUG=0 LIGHTNING_DEBUG=0   # an inherited DEBUG=1 logs the Authorization
 v=$(lightning --version 2>/dev/null | sed -n 's/^Lightning CLI version //p')
 [ -n "$v" ] && [ "$(printf '%s\n' 2026.9.18 "$v" | sort -V | head -1)" = 2026.9.18 ] \
   || uv pip install -U lightning-sdk || python3 -m pip install -U lightning-sdk
-lightning --version   # must print "Lightning CLI version …"; if not, see the table below
+lightning --version   # must print "Lightning CLI version …"
 lightning login                     # browser flow; or headless:
-export LIGHTNING_API_KEY=... LIGHTNING_USER_ID=...   # USER_ID optional: with it Basic auth, without it the key is a Bearer token
+export LIGHTNING_API_KEY=...        # service account key (lit_sa_...) as Bearer token; LIGHTNING_USER_ID optional for legacy Basic auth
 ```
 
-This uses, and if needed installs into, the agent's current environment (project venv, conda env,
-…); then call plain `lightning …` everywhere. If setup doesn't go cleanly:
-
-| Symptom | Fix |
-|---|---|
-| No active env, `externally-managed-environment`, or a conflict with the project's own pins | Install it on its own: `uv tool install lightning-sdk` (or `pipx install lightning-sdk`), and call `"$(uv tool dir --bin)/lightning"` if that isn't on `PATH` |
-| Still no `Lightning CLI version` line after installing | Another `lightning` (PyTorch Lightning's) or an inactive env comes first: check `command -v lightning`, then activate the env or call its `bin/lightning` |
-| `No such command`, `No such option` or `unexpected extra argument` | The CLI is too old: upgrade it where `command -v lightning` points (`uv pip install -U lightning-sdk`, or `uv tool upgrade lightning-sdk`) |
-| Installing is blocked (read-only env or home, agent sandbox) | Run each command as `UV_CACHE_DIR="${TMPDIR:-/tmp}/uv" UV_TOOL_DIR="${TMPDIR:-/tmp}/uv-tools" uvx lightning-sdk …` |
-| SSL/CA errors on every call, even `lightning --version`, only inside an agent sandbox | A `**/*.pem` read-deny rule hides certifi's `cacert.pem`: allow that one path; don't disable the sandbox |
-| `NameResolutionError`, only inside an agent sandbox | If `lightning api` fails too, ask the user to allow `lightning.ai` and `*.lightning.ai` (`/sandbox`). If only `studio`/`job` commands or the SDK fail, they bypass the sandbox proxy: run just those outside it. Background pollers fail the same way, silently |
-
-The install above also makes `lightning_sdk` importable in that env, so Python snippets run with
-its `python`. If the CLI came from a uv tool or `uvx` fallback instead, run one-off scripts with
-`uv run --with lightning-sdk python script.py`. For code that stays in the user's project, ask,
-then declare `lightning-sdk` as a dependency with the project's own tool (`uv add`, `poetry add`).
-
-### First run: no CLI or account yet
-
-The user may never have heard of Lightning and may not have asked for it by name. Say in one line
-that the job would run on Lightning AI and why (e.g. "no GPU here"), then set up for them instead
-of stopping at the first error. Run the setup block above (it installs the CLI if it's missing),
-then check for a signed-in user:
-
-```bash
-lightning auth whoami || echo "not signed in"
-```
-
-If nobody is signed in, choose the path that fits the machine:
-
-- **Has a browser (a laptop):** run `lightning login`. It opens lightning.ai, where a new user can
-  create a free account. The command returns once the browser sign-in completes, so give it a few
-  minutes and tell the user a tab is opening.
-- **No browser (Claude Code cloud session, CI, remote box):** ask the user to sign up at
-  lightning.ai, then copy `LIGHTNING_USER_ID` and `LIGHTNING_API_KEY` from their avatar →
-  **Global Settings → Keys → Login via CLI**. They go in as environment variables where the agent
-  runs. **Never ask for the key in chat.** In a Claude Code cloud session, both values belong in
-  the cloud environment's **Environment variables**. The same dialog's **Network access** must be
-  **Custom**, allowing `lightning.ai` and `*.lightning.ai` with the default list kept. Both
-  changes take effect in a **new** session only.
-
-Then continue with *Resolving org and teamspace*. A new account has one teamspace, so there's
-nothing to ask.
+Run `python3 scripts/lit_env.py preflight` to verify `DEBUG=0`, CLI version, auth, and teamspace in one JSON check. Install fallbacks: `uv tool install lightning-sdk`, or `UV_CACHE_DIR=/tmp/uv UV_TOOL_DIR=/tmp/uv-tools uvx lightning-sdk …` in read-only sandboxes. If `lightning auth status` fails: on a laptop run `lightning login`; headlessly ask the user to set `LIGHTNING_API_KEY` in environment secrets (**never ask for a key in chat**). For Python snippets, use the same env (`uv run --with lightning-sdk` if installed via `uv tool`/`uvx`).
 
 ## Resolving org and teamspace (do this first)
 
-Jobs live in a teamspace owned by an organization or a user. **Never guess.** Use an explicit `--teamspace owner/teamspace` flag (Python: `teamspace="owner/teamspace"`), or env vars `LIGHTNING_ORG` / `LIGHTNING_TEAMSPACE`, or the config default (`lightning config get teamspace`). If none is set, list the options and **ask the user which org/teamspace to use**:
+Jobs live in a teamspace (`owner/teamspace`). **Never guess.** Pass `--teamspace owner/teamspace` (Python: `teamspace="owner/teamspace"`), or resolve from `LIGHTNING_TEAMSPACE` / `lightning config get teamspace`. If unset or multiple teamspaces exist, list them and **ask the user**:
 
 ```bash
 lightning api /v1/memberships | jq -r '.memberships[] | [.ownerType, .name, .projectId] | @tsv'
+lightning config set teamspace <owner>/<teamspace>
 ```
 
-Persist the choice: `lightning config set teamspace <owner>/<teamspace>`.
-
-The separate `--org`/`--user` flags on `job run` and the Python `org=`/`user=` arguments are deprecated in favour of the combined form, which works headlessly with env-var auth. The CLI prints a deprecation warning for the flags and will remove them. They still work today, so an existing command using them doesn't need rewriting.
-
-**From a scoped API key** (an agent with no user to ask): `--teamspace` needs the owner's *slug*,
-while `/v1/memberships` only gives the owner's id, and the same teamspace can appear twice (an
-`organization` row and a `user` row with one `projectId`). Continue only if a single teamspace is
-listed, prefer its organization row, and resolve the owner by `ownerType` (needs `jq`):
-
-```bash
-M=$(lightning api /v1/memberships)
-if [ "$(printf "%s" "$M" | jq '[.memberships[].projectId] | unique | length')" != 1 ]; then
-  echo "several teamspaces: ask the user which one" >&2
-else
-  ROW=$(printf "%s" "$M" | jq -c '(.memberships | map(select(.ownerType=="organization"))) + .memberships | .[0]')
-  TS=$(printf "%s" "$ROW" | jq -r .name); OID=$(printf "%s" "$ROW" | jq -r .ownerId)
-  if [ "$(printf "%s" "$ROW" | jq -r .ownerType)" = organization ]; then
-    OWNER=$(lightning api "/v1/orgs/$OID" | jq -r .name)
-  else   # a personal teamspace; the search is fuzzy, so match the id exactly
-    OWNER=$(lightning api /v1/users/search -X GET -f "query=$OID" \
-      | jq -r --arg id "$OID" '.users[] | select(.id==$id) | .username')
-  fi
-  lightning config set teamspace "$OWNER/$TS"   # or pass --teamspace "$OWNER/$TS" each time
-fi
-```
-
-**Signed in as the wrong account.** A saved teamspace can belong to a different login, and
-`lightning login` reuses the current identity. To sign in separately, give the new login its own
-credentials file and no inherited key, then check who you are and what you can see:
-
-```bash
-D=$(mktemp -d "${TMPDIR:-/tmp}/lightning-login.XXXXXX") && chmod 700 "$D" && echo "env file: $D/env"
-printf '%s\n' 'unset LIGHTNING_API_KEY LIGHTNING_USER_ID LIGHTNING_AUTH_TOKEN' \
-  "export LIGHTNING_CREDENTIAL_PATH='$D/credentials.json' DEBUG=0 LIGHTNING_DEBUG=0" > "$D/env"
-. "$D/env" && lightning login && lightning auth whoami \
-  && lightning api /v1/memberships | jq -r '.memberships[] | [.ownerType, .name, .projectId] | @tsv'
-```
-
-Shell variables don't carry over between agent commands, so start every later command with
-`. "$D/env" &&` (the path printed above) and pass `--teamspace` explicitly.
+The separate `--org`/`--user` flags and `org=`/`user=` args are deprecated. On a scoped API key with a single unique `projectId`, resolve the owner slug via `/v1/orgs/<ownerId>` (when `ownerType=="organization"`) or `/v1/users/search -X GET -f "query=<ownerId>"` matching `.id` exactly. To switch accounts cleanly without inheriting env keys, isolate `LIGHTNING_CREDENTIAL_PATH` in a `chmod 700` temp dir with `unset LIGHTNING_API_KEY LIGHTNING_USER_ID LIGHTNING_AUTH_TOKEN`.
 
 ## CLI reference
 
-Subcommands: `run`, `list`, `inspect`, `logs`, `ssh`, `stop`, `delete`, `rename`, `tag`, `untag`. `inspect`, `logs` and `ssh` take `--rank N` to pick one machine of a multi-machine job; on a single job `--rank` errors.
+Subcommands: `run`, `list`, `inspect`, `logs`, `ssh`, `stop`, `delete`, `rename`, `tag`, `untag`. `inspect`, `logs`, and `ssh` take `--rank N` on multi-machine jobs (`--rank` errors on single-machine jobs).
 
 ```bash
-# image job
+# image job (command runs in POSIX sh, NOT bash)
 lightning job run --name my-job --teamspace owner/teamspace \
-  --image python:3.11-slim --machine CPU \
-  --command "python -c 'print(\"hello\")'" \
-  [-e KEY=VALUE ...] [--interruptible] [--cloud PROVIDER]
+  --image python:3.11-slim --machine CPU --cloud lightning-baremetal \
+  --command "python -c 'print(\"hello\")'" [-e KEY=VALUE ...] [--interruptible]
 
-# studio job (snapshot of an existing studio's environment; command required)
+# studio job (snapshot of an existing Studio; command runs in bash; command required)
 lightning job run --name my-job --teamspace owner/teamspace \
-  --studio my-studio --machine A100 --command "python train.py"
-
-# omit both --studio and --image while running inside a Studio to target THAT Studio
-# (only if its teamspace matches the resolved --teamspace) — no lookup needed:
-lightning job run --name my-job --teamspace owner/teamspace --machine A100 --command "python train.py"
+  --studio my-studio --machine H200 --cloud lightning-baremetal --command "python train.py"
 
 # private registry image
-lightning job run ... --image-credentials <secret-name> [--cloud-account-auth]  # --cloud-account-auth for ECR-type registries
+lightning job run ... --image-credentials <secret-name> [--cloud-account-auth]
 
-# monitor / manage
-lightning job list --teamspace owner/teamspace [--all] [--sort-by status] [--json]   # includes multi-machine jobs
-lightning job inspect my-job --teamspace owner/teamspace      # JSON incl. status, machine, cost
+# monitor / manage (no `status` subcommand — read `.status` from `inspect`)
+lightning job list --teamspace owner/teamspace [--all] [--sort-by status] [--json]
+lightning job inspect my-job --teamspace owner/teamspace
 lightning job stop my-job --teamspace owner/teamspace
-lightning job delete my-job --teamspace owner/teamspace -y   # -y/--yes: required non-interactively
+lightning job delete my-job --teamspace owner/teamspace -y   # -y/--yes required non-interactively
 
-# logs — snapshot by default; --follow streams a running job until it finishes or Ctrl-C
+# logs — snapshot by default; --follow streams; --query/--severity filter server-side while Running
 lightning job logs my-job --teamspace owner/teamspace [--follow] [--tail 100] [--timestamps]
-lightning job logs my-job --teamspace owner/teamspace --query error --severity error   # filter server-side
-lightning job logs my-job --teamspace owner/teamspace --since 2h --until 30m           # window: duration (30s/2h/3d/1w) or RFC3339
+lightning job logs my-job --teamspace owner/teamspace --query error --severity error
 
-# ssh into a running job (fails unless status is Running)
-lightning job ssh my-job --teamspace owner/teamspace
-
-# multi-machine training: same command plus --num-machines
-lightning job run --name my-mmt --teamspace owner/teamspace \
-  --image pytorch/pytorch:2.4.1-cuda12.1-cudnn9-runtime --num-machines 2 --machine L4 \
-  --command "python -m torch.distributed.run --nproc_per_node=1 train.py"
-
-# multi-machine logs: every rank merged and labelled; --rank N reads one machine
+# multi-machine training: same command plus --num-machines (Tier B Early Access on public prod)
+lightning job run --name my-mmt --teamspace owner/teamspace --cloud lightning-baremetal \
+  --image pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime --num-machines 2 --machine H200_X_8 \
+  --command "torchrun --nproc_per_node=8 train.py"
 lightning job logs my-mmt --teamspace owner/teamspace [--follow] [--tail 50] [--rank 1]
-
-lightning job ssh my-mmt --teamspace owner/teamspace              # rank 0 by default
-lightning job ssh my-mmt --rank 1 --teamspace owner/teamspace    # pick a worker
+lightning job ssh my-mmt --teamspace owner/teamspace [--rank 1]   # interactive human use only
 ```
-
-- **There is no `status` subcommand: read `status` from `inspect`.** It prints plain JSON (`--json` is accepted too) with `command`, `image`, `machine`, `name`, `status`, `studio`, `tags`, `teamspace` and `total_cost`, so `lightning job inspect <name> | jq -r .status` is a fine polling source. For many jobs at once, `lightning job list --json` includes status, `started_at`/`stopped_at`, `total_cost` and `num_machines`.
-- **A `Pending` job may have no logs yet**, because no machine is scheduled. Once it runs, `logs` returns what is available so far.
-- **`ssh` is for a human user.** It opens an interactive shell, so agents should prefer `inspect`, `logs` and the Python SDK. On a Pending, Completed, Failed or Stopped job it raises a clean error.
 
 ## Python SDK
 
 ```python
-from lightning_sdk import Job, Machine, Status, Studio, Teamspace
+from lightning_sdk import Job, Machine, Status, Teamspace
 
-ts = Teamspace("my-org/my-teamspace")   # owner/teamspace; org=/user= are deprecated
-
+ts = Teamspace("my-org/my-teamspace")
 job = Job.run(
-    name="my-job",                    # on a clash the platform renames it and the SDK warns
-    machine=Machine.CPU,              # or "A100", Machine.from_str("L4"), ...
-    image="python:3.11-slim",         # OR studio=<Studio|name> — mutually exclusive
-    command="python train.py",        # required for studio jobs, optional for image jobs
+    name="my-job",              # platform renames on clash — read job.name back
+    machine=Machine.H200,       # case-sensitive; pair with explicit cloud=
+    cloud="lightning-baremetal",
+    image="python:3.11-slim",   # OR studio=<Studio|name> (mutually exclusive; omit teamspace= if Studio obj)
+    command="nvidia-smi --query-gpu=name,memory.total --format=csv,noheader && python train.py",
     teamspace=ts,
-    env={"RUN_MODE": "prod"},
-    interruptible=False,              # True = spot: cheaper, can be preempted
-    max_run_attempts=2,               # optional retries; None = backend default
+    env={"RUN_MODE": "prod"},   # NEVER pass secrets/tokens via env= — visible to whole teamspace
+    interruptible=False,
+    max_run_attempts=1,         # MMT jobs refuse max_run_attempts > 1
 )
-print(job.link)                       # web UI URL
-
-job.wait(interval=10, timeout=3600, stop_on_timeout=True)   # blocks until terminal
-print(job.status)                     # Status.Pending / Running / Stopping / Stopped / Completed / Failed
+job.wait(interval=15, timeout=3600, stop_on_timeout=True)
+print(job.status, job.total_cost)   # total_cost settles asynchronously over 1-3 min
 if job.status == Status.Failed:
-    print(job.logs)                   # snapshot of logs so far (also: `lightning job logs <name>`)
-print(job.total_cost)                 # USD
-
-job.stop(); job.delete()
-
-# distributed job — same Job.run plus num_machines; per-worker access via .machines
-mmt = Job.run(name="my-mmt", num_machines=2, machine=Machine.L4, image="...", command="...", teamspace=ts)
-mmt.wait()
-for worker in mmt.machines:           # rank-ordered; each worker is a Job
-    print(worker.name, worker.status) # per-node logs via worker.logs; mmt.logs (or `lightning job logs`) merges all ranks
+    print(str(job.logs))
 ```
 
-Fetch an existing job: `Job("my-job", teamspace=ts)` (raises `ValueError` if it doesn't exist).
+Full Studio-job upload/launch and parameter-sweep Python recipes live in [references/workflows.md](references/workflows.md).
 
-Leaving both `studio=` and `image=` unset targets the Studio you're currently running inside (via `LIGHTNING_CLOUD_SPACE_ID`), like omitting both `--studio` and `--image` on the CLI. Outside a Studio, or when its teamspace doesn't match, either form raises an error asking for one explicitly.
-
-### Image vs studio jobs
+### Image vs studio jobs & artifacts
 
 | | Studio job | Image job |
 |---|---|---|
+| Shell dialect | `bash` | POSIX `sh` (`set -o pipefail`, `[[ ]]`, arrays fail) |
 | `command` | required | optional (falls back to image entrypoint) |
 | `entrypoint`, `image_credentials`, `cloud_account_auth` | forbidden | allowed |
-| artifacts | write outputs to the job's **home** (`$LIGHTNING_ARTIFACTS_DIR`); see below | none by default; route via `path_mappings={"<container-path>": "<connection>:<path>"}` |
-| scratch disks | `scratch_disks={"data": 100}` (GiB, under `/teamspace/scratch/`) | forbidden |
+| Artifacts | write under `$LIGHTNING_ARTIFACTS_DIR` (Studio home) | none by default; route via `path_mappings` or direct S3/R2 |
+| Scratch disks | `scratch_disks={"data": 100}` (GiB, `/teamspace/scratch/`) | forbidden |
 
-### Outputs & artifacts (studio jobs)
+- **Reading Studio job outputs:** from a Studio, read outputs under `/teamspace/jobs/<job-name>/` (read-only; writing there raises `Errno 30`). From anywhere, copy a specific subfolder via Drive:
+  ```bash
+  lightning cp -r lit://<owner>/<teamspace>/jobs/<job-name>/outputs/ ./outputs
+  ```
+  **Never list or copy the `jobs/<job-name>/` root** (dotfiles/caches can hang `lightning ls`). In Python: `job.list_artifacts("outputs", recursive=True)` and `job.download_artifacts("outputs", "outputs")`.
+- **Image jobs have no home-artifact capture and no `LIGHTNING_API_KEY` inside the container.** Print small receipts to stdout, write checkpoints directly via `obstore`/`boto3` (with explicit endpoint/region to avoid Studio `AWS_CONFIG_FILE` collisions), or use a Studio job.
+- **Never use `rclone` FUSE for checkpoints or cross-node weight sync** (~30s write-back lag and 10s–8766h directory cache). Use direct object-store I/O or kernel-mounted VAST/Lustre/EFS.
 
-A studio job runs with its home at the current-Studio home mount,
-`/teamspace/studios/this_studio`. The path is the same whichever Studio you launched from, and
-`$LIGHTNING_ARTIFACTS_DIR` points there. **To keep an output, write it under home through the env
-var, not a hardcoded path.** Every file the job creates or modifies under home during the run is
-captured as a job artifact.
+### Selecting machines & the first minute after launch
 
-```python
-import os, joblib
-out = os.environ["LIGHTNING_ARTIFACTS_DIR"]     # == the source Studio's home path
-joblib.dump(model, f"{out}/model.joblib")        # a new/changed file under home -> artifact
-```
+**Pick live machines per cloud account** using `python3 scripts/lit_env.py pick-machine --family H200 --gpus 1` or `ts.list_machines(cloud_account=a.cluster_id)`. Never pass display names (`"Lightning Cloud"`) to `cloud=`; pass `cluster_id` (`lightning-baremetal`, `lightning-public-prod`). Prefer Lightning's own accounts first, treat `wait_time` of `300` or `10800` as placeholders, and **ask the user before starting any GPU** with the machine, cloud account, hourly rate, and ceiling cost.
 
-- **Read the results back from the source Studio under `/teamspace/jobs/<job-name>/artifacts/`
-  once the job is terminal.** That path is read-only: writing to it from inside the job fails
-  with `OSError: [Errno 30] Read-only file system`.
-- **A job cannot change the live Studio filesystem.** Outputs never reappear in the Studio's
-  home after the run.
+Always start `--command` with a hardware/directory assertion (`nvidia-smi --query-gpu=name,memory.total --format=csv,noheader && pwd && ...`), check `lightning job logs <name> --tail 40` within the first minute of `Running`, and stop immediately on traceback or wrong hardware. Run `python3 scripts/lit_env.py check-orphans --teamspace <owner>/<ts>` when finishing.
 
-**Fetch artifacts from anywhere through the teamspace Drive.** The capture also surfaces there
-under `jobs/<job-name>/`, so reading it does not require a Studio. In Python,
-`job.artifacts_uri` gives that `lit://` address, and `job.list_artifacts(path, recursive=True)` /
-`job.download_artifacts(target_dir, path)` read it (per machine on a multi-machine job). From the shell:
-
-```bash
-lightning cp lit://<owner>/<teamspace>/jobs/<job-name>/model.joblib ./model.joblib   # one file
-lightning cp -r lit://<owner>/<teamspace>/jobs/<job-name>/outputs/ ./outputs         # a folder
-```
-
-**List and copy a specific subfolder, never the `jobs/<job-name>/` root.** The capture can hold
-the job's whole home, dotfiles and caches included. `lightning ls` on the root can hang, while
-`lightning ls lit://<owner>/<teamspace>/jobs/<job-name>/outputs` returns quickly. In Python,
-`job.list_artifacts("outputs", recursive=True)` is instant, and
-`job.download_artifacts("outputs", "outputs")` writes the *contents* of the job's `outputs/`
-into the local `./outputs`. Deleting the job deletes this tree with it.
-
-**Image (docker) jobs have no home-artifact collection and no Lightning credentials inside.**
-The container gets `LIGHTNING_CLOUD_URL`, the job and project ids and `LIGHTNING_USERNAME`, but no
-`LIGHTNING_API_KEY`, so `lightning cp` to the Drive fails from there. Print small results to the
-log (read them back with `lightning job logs`), mount an output location with `path_mappings`,
-or use a studio job when files must come back.
-
-### Machines
-
-`CPU_SMALL`, `CPU`, `CPU_X_2/4/8/16`, `DATA_PREP(_MAX/_ULTRA)`, `T4_SMALL`, `T4(_X_2/4/8)`, `L4(_X_2/4/8)`, `L40S(_X_2/4/8)`, `RTXP_6000(_X_2/4/8)`, `A100(_X_2/4/8)`, `H100(_X_2/4/8)`, `H200(_X_2/4/8)`, `B200(_X_8)`. Multi-GPU `_X_N` variants bill N GPUs; multi-machine jobs bill per machine × `num_machines`.
-
-The names above are current as of writing and SKUs do get added, so treat the list as a starting
-point, not a closed set. `lightning machine list` prints the names your installed CLI accepts, but
-it is an offline list and says nothing about what a teamspace can launch.
-
-**Pick the machine from live data, per cloud account.** A teamspace can launch on several cloud
-accounts, and the same GPU differs between them in name, price and wait. List what each account
-can start right now, fastest first:
-
-```python
-from lightning_sdk import Teamspace
-ts = Teamspace("my-org/my-teamspace")
-FAMILY = "H100"   # the GPU family the workload needs
-OWN = {"lightning-baremetal", "lightning-public-prod"}   # Lightning's own accounts sort first
-# Accounts go by id: ts.cloud_accounts holds display names, and list_machines() returns [] for a name
-rows = [(m.wait_time, m.cost, a.cluster_id, m) for a in ts.cloud_account_objs
-        for m in ts.list_machines(cloud_account=a.cluster_id) if m.family == FAMILY]
-# then real waits before missing or placeholder ones (300 s, 10800 s), then fastest, then cheapest
-key = lambda r: (r[2] not in OWN, r[0] in (None, 300, 10800), r[0] or 0, r[1] or 0)
-for wait, cost, acct, m in sorted(rows, key=key)[:15]:
-    print(f"{acct:34} {m.name:28} x{m.accelerator_count}  ${cost}/h  wait ~{wait}s")
-```
-
-`cost` is USD per hour and `wait_time` the expected seconds until a machine is free. Launch with
-the row's machine on that row's account (`Job.run(machine=m, cloud=acct, …)`, or a Studio created
-with `cloud=acct`): what matters is that the account sells that GPU at that count. The SDK maps a
-GPU's names (`H200`, `lit-h200-1`, `lit-h200-141gb-1`) to one machine. `list_machines()` with no
-argument merges several accounts without saying which row belongs to which, so it can't tell you
-where to launch. Show the user the top rows with price and wait: the head of the sorted list, never the tail, and
-check its first row against the request before anything else.
-
-**Prefer Lightning's own accounts (`lightning-baremetal`, `lightning-public-prod`).** Dev and test
-accounts can list GPUs they can't start: a broken region, a bare HTTP 500, `no price available`, or
-a Studio that boots without its GPU. A `wait_time` of exactly 300 or 10800 s is a placeholder, not
-an estimate. When an account fails to start, take the next row instead of retrying it.
-
-**Ask before starting any GPU, and wait for a yes.** Show the machine, its account, the price
-per hour and the most the run can cost under its deadline. Ask even when the user named the GPU
-or gave a budget: a budget is a limit, not approval to spend it. For
-quotes before login, `GET /v1/core/accelerators?cloudProvider=<PROVIDER>` needs no auth (the `lightning-cost-estimation`
-skill has the provider values and the costing recipes). Don't invent a catalog endpoint:
-`/v1/accelerators`, `/v1/accelerator-catalog`, `/v1/pricing` and `/v1/compute/accelerators` all
-return `code: 5`.
-
-<!-- TODO: remove this workaround once the backend rejects a GPU request it can't fill instead of
-starting a CPU machine (Task Board: "CLI silently downgrades to CPU when a GPU SKU isn't available"). -->
-**Pick the cloud account for a GPU job before launching.** The default cloud doesn't sell every
-GPU at every count (1× H200 isn't on AWS). A request the account can't fill can fail with
-`accelerator … not found for this AWS cluster`, whatever the machine is called, but Studios asked
-for one have also silently come up on CPU (see `lightning-studios`), so don't count on a loud
-failure. Take the account's `cluster_id` from the listing above, not a display name from
-`Teamspace.cloud_accounts` such as `Lightning Cloud`: `Studio(cloud=…)` fails on a name with
-`clusterID Lightning Cloud is invalid`. From the CLI, pass the account as `--cloud` with the GPU
-name:
-
-```bash
-lightning job run --name my-job --teamspace owner/teamspace --machine H200 --cloud lightning-baremetal \
-  --image python:3.12-slim --command "nvidia-smi --query-gpu=name,memory.total --format=csv,noheader"
-```
-
-### The first minute after launch
-
-Most job failures happen in the first seconds: a wrong machine, a missing package, a renamed
-argument. Once the job is `Running`, read its log before settling in to wait, and stop it at
-the first traceback instead of letting it sit:
-
-```bash
-lightning job logs my-job --teamspace owner/teamspace --tail 40   # confirm the GPU line and the first steps
-lightning job stop my-job --teamspace owner/teamspace             # only if the log shows a crash or the wrong machine
-```
-
-Put a hardware and folder check first in the job's own command, e.g.
-`nvidia-smi --query-gpu=name,memory.total --format=csv,noheader && pwd && ls && python train.py`.
-The first log lines then tell you what you actually got and whether the script is where the command
-starts. **The command runs in a plain POSIX `sh`, not bash**: `set -o pipefail`, `[[ … ]]` and arrays
-fail before your script starts, so keep it to `&&`-chained commands.
-
-## Example workflows
-
-Prompts this skill handles: *"run this script on an A100 as a batch job"*, *"launch my docker image on lightning"*, *"why did my job fail — show me the logs"*, *"SSH into my running job"*, *"SSH into rank 1 of my multi-machine job"*, *"run a 2-node distributed training"*, *"how far along is my training run?"*, *"show me a progress bar for this job"*.
-
-**Run a local script on a GPU and bring its output files back** (a studio job, since image jobs
-can't return files on their own). Pick `ACCOUNT` and `MACHINE` from the live listing in
-*Machines*, and confirm the price with the user first:
-
-```python
-import time
-from lightning_sdk import Job, Machine, Studio
-# start_ready, upload_landed, stop_quietly: from the lightning-studios skill (*Set up on CPU, switch to a GPU*),
-# with its other helpers and imports
-
-studio = Studio("run-train", teamspace="my-org/my-teamspace", cloud=ACCOUNT, create_ok=True)
-# an existing Studio of that name is reused as is, on whatever cloud it was created on
-assert studio.cloud_account == ACCOUNT, f"{studio.name} is on {studio.cloud_account}: pick a new name"
-try:                                                  # the Studio stops on any failure, and once the job starts
-    start_ready(studio, Machine.CPU)                  # CPU is enough: it only holds the files
-    upload_landed(studio, "train.py", "train.py")     # the Studio home, the job's working dir; the
-                                                      # snapshot is taken at Job.run, so it must be there
-    job = Job.run(name=f"train-{int(time.time())}", machine=MACHINE, studio=studio,  # no teamspace=,
-                  cloud=ACCOUNT,                      # else the default cloud wins and can mismatch the Studio's
-                  command="env -u UV_LIGHTNING_VIRTUALENV_ROOT uv run train.py",       # see Gotchas
-                  max_run_attempts=1)
-    deadline = time.time() + 20 * 60                  # the first job from a Studio waits ~5 min for a snapshot
-    while str(job.status).endswith("Pending"):
-        if time.time() > deadline:
-            job.stop()
-            raise TimeoutError(f"{job.name} still Pending after 20 min")
-        time.sleep(15)
-finally:                                              # the job runs on the snapshot, not the Studio
-    stop_quietly(studio)
-job.wait(interval=15, timeout=2 * 3600, stop_on_timeout=True)
-print(job.status, job.total_cost)
-job.download_artifacts("outputs", "outputs")         # whatever train.py wrote under ./outputs
-```
-
-Later jobs from the same Studio reuse its snapshot and leave `Pending` sooner.
-
-**Prefer a job to a Studio for one-shot runs (train, eval, batch).** A job stops billing when its
-command exits, crash included. A crashed run on a Studio leaves the GPU billing idle until someone
-notices. The exception is a short run on a tight deadline: there, a Studio started directly on the
-GPU, with a deadline that stops it, finishes sooner than waiting for the snapshot (see the
-`lightning-studios` skill). **Pick one before showing the plan, and name it there** with where
-the outputs will land: a job's under `jobs/<job-name>/` on the teamspace Drive, a Studio's in its
-home, which stays downloadable while the Studio is stopped. Don't promise one and run the other.
-
-**Parameter sweep: several jobs from one loop.**
-
-```python
-for lr in ["1e-3", "3e-4", "1e-4"]:
-    Job.run(name=f"sweep-lr-{lr}", machine=Machine.T4, studio="exp-1",
-            command=f"python train.py --lr {lr}", env={"WANDB_RUN": f"lr-{lr}"},
-            teamspace="my-org/my-teamspace", interruptible=True)
-# each writes outputs to home ($LIGHTNING_ARTIFACTS_DIR); read them from the Studio under /teamspace/jobs/<name>/artifacts
-```
+**Prefer a job to a Studio for one-shot runs:** a job stops billing when its command exits (crash included), whereas a crashed run on a Studio leaves the GPU billing idle.
 
 ## Live progress, ETA and setbacks
 
-For a job long enough to be worth watching, show the user how far along it is, when it should
-finish and what a failure cost. The platform reports only a job's status, so the job prints its
-own progress and `progress.py`, next to this file, turns it into a status-line bar and chat
-events. [references/progress.md](references/progress.md) has the details of every step: the
-line formats, Studio logs, the bar's layout and how setbacks are classified. `<SKILL_DIR>` is
-this skill's directory, the base directory Claude Code gave when it loaded the skill. Use the
-`progress.py` there; don't search the disk for another copy, which can be older and then draws
-every bar. **After the conversation is compacted, load this skill again before the next launch.**
-The summary keeps how to call `progress.py`, but not that every run needs it, so later launches go
-unwatched.
+For any job long enough to watch, emit `PROGRESS <step>/<total>` (and `PROGRESS_PHASE <name> <i>/<n>`) from rank 0 only, then run `<SKILL_DIR>/progress.py` (see [references/progress.md](references/progress.md) for full details). **After conversation compaction, reload this skill before the next launch.**
 
-```
-job ── PROGRESS 450/1000 ──► progress.py watch (background, no tokens)
-                               ├─► ~/.local/state/lightning-progress/state/<run>.json ─► status line (terminal)
-                               └─► ~/.local/state/lightning-progress/events.jsonl ────► Monitor (terminal + desktop)
+```python
+print(f"PROGRESS {step}/{total_steps}", flush=True)
 ```
 
-1. **Make the job print progress**: `PROGRESS <step>/<total>` as soon as the total is known and
-   then every step or few, from rank 0 only, counted in the unit that ends the run (seconds of a
-   time budget, if that is what stops it). Mark stages with `PROGRESS_PHASE <name> <i>/<n>` when
-   the job does more than train. tqdm bars are a fallback.
-
-   ```python
-   print(f"PROGRESS {step}/{total_steps}", flush=True)
-   ```
-
-   For a queue (say 8 checkpoints × 7 evals), count across the whole queue in the launch script,
-   so the bar moves from the first item. A log that only names the item being worked on gives the
-   bar nothing to count.
-
+1. **Start the poller** as a background Bash command **outside the agent sandbox** (SDK calls fail inside it):
    ```bash
-   echo "PROGRESS_PHASE ckpt-376:mmlu 1/56"
+   python3 <SKILL_DIR>/progress.py watch <job-name> --teamspace <owner>/<teamspace>
    ```
-
-2. **Start the poller** as a background Bash command, **outside the agent sandbox** (the SDK's
-   requests fail inside it; ask the user to approve it unsandboxed). Any `python3` works. Note the
-   run name it prints first: usually the job name, qualified if another workload holds it.
-
-   ```bash
-   python3 <SKILL_DIR>/progress.py watch train-run-42 --teamspace my-org/my-teamspace
-   ```
-
-   For work in a Studio, launch it so the log ends with `PROGRESS_EXIT <code>` and watch the log
-   file instead: `watch --studio <name> --log <path>` (see the reference).
-
-   **Check the bar has a count** before telling the user the run is under way:
-   `python3 <SKILL_DIR>/progress.py statusline` draws it. If the run shows only
-   `no progress reported yet` after its work has started, the log has nothing the bar can read;
-   fix what the job prints.
-
-3. **Watch events** once `watch` has printed its run name, with a Monitor running
-   `python3 <SKILL_DIR>/progress.py events --run <RUN>` at the maximum timeout, re-armed on
-   expiry (it carries on where the last one stopped), and report each event when it lands. It
-   prints only what needs a reply (stalls, setbacks, failures, relaunches, the final state), and
-   exits when the run ends. Add `--all` where there is no status-line bar (desktop app, IDEs).
-4. **Offer the status-line bar once**, as its own ask-user question, if `watch` says it isn't set
-   up: all projects (recommend this) with `statusline --config --user`, or this project only with
-   `statusline --config --project-dir <the directory Claude Code was started in>`. Merge the
-   printed block into the settings file it names; the user's existing status line keeps running.
-5. **Relaunch a failed run into the same run**, so its history carries over: the poller waits 30
-   minutes for it. Launch the fixed job, then
-   `python3 <SKILL_DIR>/progress.py watch <new-job> --run <RUN> --note "<what changed>"`. To give up,
-   `progress.py abandon <RUN>`, also outside the sandbox: it writes the progress folder, which
-   the sandbox can't.
+   Verify counts appear with `python3 <SKILL_DIR>/progress.py statusline`.
+2. **Watch events** with a Monitor running `python3 <SKILL_DIR>/progress.py events --run <RUN>` (add `--all` where no status line exists), re-arming on expiry.
+3. **Offer the status-line bar once** if `watch` says it isn't configured (`statusline --config --user`).
+4. **Relaunch a failed run into the same run** with `progress.py watch <new-job> --run <RUN> --note "<fix>"`, or close it with `progress.py abandon <RUN>`.
 
 ## Raw API fallback
 
-For what the CLI doesn't wrap, chiefly exact-cost JSON and other raw resource fields.
-
-**Call the list endpoints as plain GETs and slice client-side with `-q`.** `lightning api` sends
-any request with `-f`/`-F` fields and no `-X` as a POST (the create call). So `-F limit=…` without
-`-X GET` gets `400 "spec is required"` on `/jobs` and `400 "name is required"` on
-`/multi-machine-jobs`.
+Call list endpoints as **plain GETs** and slice with `-q` (adding `-f`/`-F` without `-X GET` turns `lightning api` into a POST and returns `400`):
 
 ```bash
-PROJECT_ID=$(lightning api /v1/memberships | jq -r '.memberships[] | select(.name=="<teamspace>") | .projectId' | head -1)
-
-# list jobs (id + name) — plain GET, no -F
-lightning api "/v1/projects/${PROJECT_ID}/jobs" -q '.jobs[] | [.id, .name] | @tsv'
-
-# inspect one job as JSON (status, machine, cost, timestamps) — by JOB ID (job_...), not name
-lightning api "/v1/projects/${PROJECT_ID}/jobs/${JOB_ID}"
-
-# list multi-machine jobs — also a plain GET, no -F
-lightning api "/v1/projects/${PROJECT_ID}/multi-machine-jobs" -q '.multiMachineJobs[].name'
+PID=$(lightning api /v1/memberships | jq -r '.memberships[] | select(.name=="<teamspace>") | .projectId' | head -1)
+lightning api "/v1/projects/${PID}/jobs" -q '.jobs[] | [.id, .name, .status, .message] | @tsv'
+lightning api "/v1/projects/${PID}/jobs/${JOB_ID}"
+lightning api "/v1/projects/${PID}/multi-machine-jobs" -q '.multiMachineJobs[].name'
 ```
-
-`JOB_ID` is the `job_...` id from the list call; the per-job endpoints 404 on the human name.
-**To find one job by name, filter the list.** The `/jobs/find` route returned `501 Not
-Implemented` when last tested live. The SDK's `Job("<name>")` calls it as
-`GET .../jobs/find?name=<name>`, which may be what works, but that form is untested here. For
-everyday use prefer the CLI: `lightning job list --json`, `lightning job inspect <name>`,
-`lightning job logs <name>`.
 
 ## Gotchas
 
-- **Inherited `DEBUG=1` leaks credentials.** SDK HTTP diagnostics then print the
-  `Authorization` header, even on a config read, which is why the setup block sets
-  `DEBUG=0 LIGHTNING_DEBUG=0`. Never publish such logs; if a key was printed, tell the user to
-  rotate it (avatar → **Global Settings → Keys**).
-- **A saved teamspace can belong to a different login.** If resolving it fails, compare
-  `lightning auth whoami` with `lightning api /v1/memberships`, and never switch organizations on
-  your own: a sole membership elsewhere doesn't replace the one requested. See *Signed in as the
-  wrong account*.
-- Jobs bill machine time while allocated; always confirm with the user before launching on a GPU or with `num_machines` > 1 (see *Machines*), and prefer `wait(..., stop_on_timeout=True)` so runaway jobs get stopped.
-- **Treat a silent monitor as a failure.** A poller with no deadline, one that only matches progress lines, or one that can't reach lightning.ai (a sandboxed background command) stays quiet through a crash. Poll `job.status` with a deadline, react to `Failed`/`Stopped` as well as `Completed`, and check the poller prints its first line.
-- **`max_runtime` is not a time or spend cap.** It is a DWS reservation duration, applied only on non-spot machines that are `dws_supported`/`dws_only`, and a no-op elsewhere (verified inert on an L40S run). `job.wait(timeout=..., stop_on_timeout=True)` does stop a job, but only while the calling process survives. So don't promise an unattended bound on an ordinary machine: say what enforces it, and keep something alive to call `job.stop()`.
-- **A slow `Pending` start is not a failure, but `Pending` doesn't mean unbilled.** Image jobs can sit in `Pending`/`creating` for a long time before a machine is scheduled, and that queue time is free. Provisioning also reports `Pending` and is billed: billing runs `startedAt`→`stoppedAt`, which covers the image pull (see `lightning-cost-estimation`), so stopping mid-provision isn't free. The machine listing's `wait_time` predicts the queue. If you give up at your deadline, `job.stop()` then `job.delete()`.
-- **`lightning job delete` without `-y` exits without deleting.** Non-interactively it reads the prompt from a closed stdin, prints `Are you sure you want to delete? [y/N]: Aborted.` and leaves the job listed and costing money. The failure is easy to miss in a log.
-- **`--query` and `--severity` can't filter every *finished* job.** Where a job's logs are stored decides this: if its lines aren't in the newer log storage, a finished job falls back to its saved log file, which can't be filtered server-side. The CLI and SDK then raise `This job's logs are only available as a saved file ... filter locally` rather than returning nothing, so fetch unfiltered and `grep` locally. `--timestamps` works on both paths. While a job is still `Running` the filters are applied server-side and work.
-- **`job inspect` has no exit code or failure message, so read the raw record's `message` field to learn why a job failed:** `lightning api "/v1/projects/$PID/jobs" -q '.jobs[] | select(.name=="<name>") | .message'`. Start/stop times are on `Job.started_at`/`Job.stopped_at` and `job list --json`.
-- A studio job's Studio must be in the same teamspace and cloud account as the job.
-- **In Python, don't pass `teamspace=` next to a `Studio` object.** `Job.run(studio=s, teamspace="owner/ts")` raises `ValueError: Studio teamspace does not match provided teamspace` even when it is the Studio's own teamspace. Leave `teamspace` out: the job takes it from the Studio.
-- **`uv run` fails inside a studio job** with `error: failed to symlink file from /system/conda/miniconda3/uv/cache/… to /system/conda/miniconda3/uv/venvs/…: No such file or directory`. The Studio's `UV_LIGHTNING_VIRTUALENV_ROOT` points at a folder that doesn't exist there (the same happens inside a fresh Studio). Run `env -u UV_LIGHTNING_VIRTUALENV_ROOT uv run …` (unsetting every `UV_*` variable works too).
-- **A job goes `Running` → `Pending` → `Completed` (or `Failed`), and the second `Pending` is not a retry.** It is the platform saving the job's outputs after the command exits. Don't stop the job then; wait with `job.wait()`, which returns only on a terminal state.
-- **`job.logs` is not a string.** `print(job.logs)` works, but slicing it (`job.logs[-2000:]`) raises `TypeError: '_Logs' object is not subscriptable`. Use `lightning job logs <name> --tail N` for the end of a log.
-- **A taken job name is silently replaced, so read `job.name` back.** Names are unique per teamspace: on a clash the platform creates the job under a new name and the SDK warns `the job was created as '<new>' instead`. Omitted `--name` auto-generates one.
-- `--machine` is **case-sensitive** (`--machine a100` fails with `Invalid value for '--machine'`); use the exact names above. A100_40GB/A100_80GB variants are SDK-only (hidden from CLI).
-- `job.stop()` blocks (polls every 1s) until the job reaches a terminal state.
-- **`-e`/`env=` values are visible to everyone in the teamspace.** Don't pass tokens (Hugging Face,
-  W&B, API keys) that way; if one was passed, tell the user to rotate it. Jobs have no secrets
-  option, so run work that needs a token on a Studio, where the user logs in themselves
-  (`hf auth login`), or pick a model or dataset that needs no token.
-- **A memory peak measured on a bigger GPU doesn't carry over to a smaller one.** Warm-up steps
-  (e.g. attention autotuning) and the allocator grow into free memory: a 64 GB peak measured on an
-  H200 ran out of memory on an 80 GB H100, with and without gradient checkpointing. Run on the GPU
-  the number came from, or test a few steps on the smaller one before the full run.
-- **`job.logs(follow=True)` replays the job's saved lines each time it connects, and ignores `since` while a job runs.** Anything that follows logs across reconnects must drop lines it has already seen. `progress.py` requests `timestamps=True` and skips lines it has already processed; without that, replayed early progress lines would look like a setback.
-- **A Monitor that polls Lightning directly fails inside Claude Code's sandbox**, because the SDK's and CLI's requests can't get out, and chains like `sleep 60; lightning …` get blocked too. Keep the network side in one unsandboxed `progress.py watch` and point the Monitor at `progress.py events`, which only reads `~/.local/state/lightning-progress/events.jsonl`. The status line reads the same folder. Neither needs to write it, so there is no need to move the folder into a sandbox-writable place; a folder in the session's scratchpad vanishes with the session and leaves the bar empty. `watch --query PROGRESS` cuts traffic for very chatty jobs, but it also hides error lines, so stalls lose their likely cause.
+See [references/recovery.md](references/recovery.md) for the full symptom-to-fix table. Critical invariants:
+
+- **`DEBUG=1` leaks `Authorization` headers.** Always keep `DEBUG=0 LIGHTNING_DEBUG=0`; rotate keys if printed.
+- **`max_runtime` is NOT a wall-clock or spend cap.** It is a GCP DWS reservation length and a no-op elsewhere. Enforce Linux `timeout <secs>` inside `--command` and `job.wait(timeout=..., stop_on_timeout=True)` outside.
+- **`-e` / `env=` values are visible to the whole teamspace.** Never pass HF, W&B, or API tokens via `-e`.
+- **`lightning job delete` without `-y` aborts non-interactively** and leaves the job alive.
+- **`Pending` after `Running` is artifact capture**, not a retry — let `job.wait()` finish. Provisioning (`Pending`) IS billed (`startedAt` → `stoppedAt`), including Docker image pulls.
+- **`uv run` in Studio jobs needs `env -u UV_LIGHTNING_VIRTUALENV_ROOT`** to avoid broken conda-symlink errors.
+- **Taken job names are silently renamed** — read `job.name` back. `--machine` is case-sensitive.
+- **Never pass `teamspace=` alongside a `Studio` object** (`ValueError`); omit `teamspace=`.
+- **Peak VRAM on an H200 doesn't carry over to an 80 GB H100** (allocator/autotuning grow into free VRAM); smoke-test on the target GPU first.
+- **Reconnecting `job.logs(follow=True)` replays saved lines** and ignores `since` while Running; deduplicate by timestamp (handled automatically by `progress.py`).
+- **Finished jobs using legacy log files reject `--query`/`--severity`** server-side — fetch unfiltered and grep locally.
+- **`job inspect` lacks failure messages** — read `.message` from `/v1/projects/$PID/jobs`.
+- **`lightning cp` defaults to `lightning-public-prod`** — when uploading scripts/data read by jobs on another cluster (such as `lightning-baremetal`), always pass `--cloud-account lightning-baremetal`, otherwise the job silently runs stale files from that cluster's separate Drive backing store.
