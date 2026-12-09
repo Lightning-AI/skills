@@ -40,6 +40,7 @@ or measured I/O bottlenecks. Read optimized data with `StreamingDataset` and
 | Other media or custom image encoding | [Media and serializers](references/using-litdata.md#3-images-media-types--serializers) |
 | Resume, custom shuffling or dataset mixing | [Streaming](references/streaming.md) |
 | Stable keys and incremental updates | [Keyed lookup](references/keyed-lookup.md) |
+| Composable `Pipeline` API, `O(L)` elastic logical lanes, threaded/SHM/`iceoryx2` IPC | [Pipeline & Elastic](references/pipeline-and-elastic.md) |
 
 The [cookbook](references/using-litdata.md) is long: locate the needed heading
 before reading that section. Load only references relevant to the task.

@@ -33,7 +33,7 @@ include = ["."]
 pythonVersion = "3.9"
 typeCheckingMode = "standard"
 executionEnvironments = [
-    { root = "tests", extraPaths = ["lightning-jobs"] },
+    { root = "tests", extraPaths = ["lightning-jobs", "scripts"] },
     # examples declare GPU-only dependencies (torch, transformers) inline; CI doesn't install them
     { root = "examples", pythonVersion = "3.10", reportMissingImports = "none" },
     { root = "." },

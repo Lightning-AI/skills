@@ -25,7 +25,7 @@ Platform skills use the [`lightning-sdk`](https://pypi.org/project/lightning-sdk
 
 ### Claude Code plugin
 
-This repo is also a [plugin marketplace](https://code.claude.com/docs/en/plugin-marketplaces), so Claude Code can install all nine skills as one plugin and keep them updated. The plugin also adds live job progress bars above the prompt. From a shell (no Claude session needed, so it works in scripts and headless setups):
+This repo is also a [plugin marketplace](https://code.claude.com/docs/en/plugin-marketplaces), so Claude Code can install all ten skills as one plugin and keep them updated. The plugin also adds live job progress bars above the prompt. From a shell (no Claude session needed, so it works in scripts and headless setups):
 
 ```bash
 claude plugin marketplace add Lightning-AI/skills

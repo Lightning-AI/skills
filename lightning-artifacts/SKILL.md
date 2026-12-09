@@ -7,6 +7,11 @@ compatibility: Requires Python with uv or pip, the lightning CLI from the lightn
 
 # Lightning AI Artifacts (durable shareable file links)
 
+> **Availability (Dec 2026):** Public shared-artifact links (`/shared-artifacts`) are currently
+> disabled on public production under the API lockdown (Tier D). `lightning cp`/`ls`/`rm` on the
+> teamspace Drive remain available everywhere; use this publishing flow on dev/custom control planes
+> or once enabled for your account.
+
 Publish a file to a teamspace and get a `https://lightning.ai/artifacts/<id>`
 URL that anyone can open without a Lightning login. The control plane streams
 the bytes from storage on every request, so unlike a presigned S3 URL the link
