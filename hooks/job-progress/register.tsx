@@ -453,7 +453,7 @@ export const register: Register = on => {
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const out = await next(e)
-    if ('deny' in out && out.deny) return out
+    if (out.deny !== undefined) return out
     const nudges = await nudgesFor($, e.command, out.text ?? '')
     return nudges.length ? { ...out, context: [...(out.context ?? []), ...nudges] } : out
   })
@@ -461,7 +461,7 @@ export const register: Register = on => {
   on('tool.call', { tool: 'Monitor' }, async ($, e, next) => {
     if (e.command && HAND_EVENTS.test(e.command)) return { deny: handNote(e.command)! }
     const out = await next(e)
-    if (!e.command || ('deny' in out && out.deny)) return out
+    if (!e.command || out.deny !== undefined) return out
     const nudges = await nudgesFor($, e.command, '', true)
     return nudges.length ? { ...out, context: [...(out.context ?? []), ...nudges] } : out
   })
@@ -545,7 +545,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         {list.slice(0, e.props.maxRows).map((r, i) => (
-          <Text key={i} dimColor={r.isStale} wrap="truncate">
+          <Text key={String(i)} dimColor={r.isStale} wrap="truncate">
             {r.text}
           </Text>
         ))}
