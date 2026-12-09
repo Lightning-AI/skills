@@ -48,7 +48,12 @@ def job_command(recipe, name, machine, nodes, epochs, corpus_job=None, resume_ep
         lines.append(f"printf %s {shlex.quote((HERE / filename).read_text())} > {filename}")
     if recipe == "pretrain":
         launch = "python train.py"
-        if nodes > 1:
+        if nodes > 1 and machine.family == "CPU":
+            launch = (
+                'ACCELERATE_USE_CPU=true torchrun --nnodes "$NUM_NODES" --node-rank "$NODE_RANK" '
+                '--nproc-per-node 1 --master-addr "$MASTER_ADDR" --master-port "$MASTER_PORT" train.py'
+            )
+        elif nodes > 1:
             launch = (
                 'accelerate launch --multi_gpu --same_network --num_machines "$NUM_NODES" '
                 '--num_processes "$WORLD_SIZE" --machine_rank "$NODE_RANK" '
@@ -85,7 +90,7 @@ def main():
     parser.add_argument("--name", required=True, help="unique job name")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds, including queue time")
     parser.add_argument("--epochs", type=int, default=1, help="pretraining epochs, restoring state between epochs")
-    parser.add_argument("--nodes", type=int, default=1, help="number of GPU machines for distributed pretraining")
+    parser.add_argument("--nodes", type=int, default=1, help="number of machines for distributed pretraining")
     parser.add_argument("--corpus-job", help="single-machine pretrain job whose prepared WikiText corpus to reuse")
     parser.add_argument("--resume-epoch", type=int, default=0, help="restore this completed epoch from --corpus-job")
     parser.add_argument("--output", type=Path, default=Path("training-results"))
@@ -103,14 +108,15 @@ def main():
     if args.resume_epoch < 0 or (args.resume_epoch and (not args.corpus_job or args.nodes != 1)):
         parser.error("resume from a single-machine run with --corpus-job and a positive --resume-epoch")
     machine = Machine.from_str(args.machine)
-    if (args.recipe == "nccl" or args.nodes > 1) and machine.family in ("CPU", "DATA-PREP"):
+    if args.recipe == "nccl" and machine.family in ("CPU", "DATA-PREP"):
         parser.error("this run requires GPUs")
     if args.recipe == "nccl" and (machine.accelerator_count or 0) < 2:
         parser.error("nccl checks communication between at least two GPUs")
     if args.recipe in ("sft", "dpo", "grpo") and machine.family != "CPU" and (machine.accelerator_count or 1) > 1:
         parser.error("the post-training recipes use one GPU per job")
-    if args.recipe == "pretrain" and 32 % (args.nodes * (machine.accelerator_count or 1)) and machine.family != "CPU":
-        parser.error("the global batch of 32 must divide evenly among GPU workers")
+    workers = args.nodes * (1 if machine.family == "CPU" else (machine.accelerator_count or 1))
+    if args.recipe == "pretrain" and 32 % workers:
+        parser.error("the global batch of 32 must divide evenly among workers")
 
     studio = Studio(args.studio, teamspace=args.teamspace, create_ok=False)
     command = job_command(args.recipe, args.name, machine, args.nodes, args.epochs, args.corpus_job, args.resume_epoch)
